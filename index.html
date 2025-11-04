@@ -1,0 +1,1099 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <!-- Ensure proper viewport scaling and prevent zooming, critical for touch interactions -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Black Friday Rush - Win Big!</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Leaflet CSS and JS for the map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #000000;
+            /* Prevent scrolling on the body, especially during touch drags */
+            overflow: hidden;
+            position: fixed;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Custom Black Friday Theme Colors */
+        .bg-bf-dark { background-color: #1a1a1a; }
+        .text-bf-accent { color: #FFD700; /* Gold */ }
+        .bg-bf-accent { background-color: #E50000; /* Deep Red */ }
+        .shadow-bf-glow { box-shadow: 0 0 15px rgba(255, 215, 0, 0.8), 0 0 25px rgba(229, 0, 0, 0.6); }
+
+        /* Animated background gradient */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at center, rgba(30, 0, 0, 0.9) 0%, rgba(0, 0, 0, 1) 100%);
+            animation: pulse-bg 15s infinite alternate ease-in-out;
+            opacity: 1; 
+            z-index: -1;
+        }
+        @keyframes pulse-bg {
+            0% { background-color: #000000; }
+            50% { background-color: #1a0000; } /* Subtle dark red pulse */
+            100% { background-color: #000000; }
+        }
+
+        /* TIMER Rework: Smaller, No Stroke/Border */
+        #timer-container .timer-wrapper {
+            background-color: transparent !important; 
+            box-shadow: 0 0 5px rgba(229, 0, 0, 0.5) !important; /* Minimal red glow */
+            padding: 0.5rem 1.5rem; /* Reduced padding */
+            border-radius: 9999px; 
+            border: none !important; /* Removed thick border */
+        }
+        #timer-container p {
+            font-size: 1.125rem; /* 1.125rem = text-lg */
+            font-weight: 700; 
+            color: #FFFFFF;
+        }
+        #timer-display {
+            font-size: 2.25rem; /* 2.25rem = text-4xl */
+            color: #FFD700; 
+            text-shadow: 0 0 8px #E50000; /* Subtle text shadow */
+        }
+        /* Mobile timer size */
+        @media (min-width: 640px) {
+            #timer-container .timer-wrapper {
+                padding: 1rem 2rem;
+            }
+             #timer-container p {
+                font-size: 1.5rem; /* text-2xl */
+            }
+            #timer-display {
+                font-size: 3rem; /* text-5xl */
+            }
+        }
+
+
+        /* Custom styles for the gift box area: Bigger, No solid background, No glow */
+        #gift-container {
+            width: 180px; /* Mobile size */
+            height: 180px;
+            bottom: 20px; /* Closer to bottom on mobile */
+            left: 50%;
+            transform: translateX(-50%);
+            transition: all 1s ease-in-out;
+            border-radius: 12px;
+        }
+        #gift-box {
+            position: relative; 
+            background-color: transparent !important; 
+            border: none !important; 
+            box-shadow: none !important; 
+            animation: none !important; 
+            padding-top: 0 !important;
+            display: flex; 
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 100%;
+            /* Add pointer-events: none; so touch events go 'through' to the container if needed */
+            pointer-events: none;
+        }
+        #gift-box img {
+            max-width: 100%; 
+            max-height: 100%; 
+            object-fit: contain;
+            filter: none !important; 
+        }
+        /* Desktop gift box size */
+        @media (min-width: 640px) {
+             #gift-container {
+                width: 250px; 
+                height: 250px;
+                bottom: 50px; 
+            }
+        }
+        /* Gift counter: Bigger text */
+        #gift-count {
+            font-size: 1rem; /* text-base */
+            padding: 4px 10px;
+        }
+        @media (min-width: 640px) {
+            #gift-count {
+                font-size: 1.125rem; /* text-lg */
+                padding: 6px 12px;
+            }
+        }
+
+
+        /* Styles for draggable items: No background, more spread */
+        .draggable-item {
+            cursor: grab;
+            position: absolute; 
+            /* Responsive item size */
+            width: 112px; /* w-28 */
+            height: 112px; /* h-28 */
+            transition: transform 0.2s ease-out, opacity 0.5s ease-in-out; 
+            opacity: 0; 
+            transform: scale(0.8); 
+            background-color: transparent !important; 
+            border: none !important; 
+            box-shadow: none !important; 
+            /* Prevent touch actions like scrolling on the item itself */
+            touch-action: none;
+        }
+        @media (min-width: 640px) {
+            .draggable-item {
+                width: 144px; /* w-36 */
+                height: 144px; /* h-36 */
+            }
+        }
+        /* Style for item being actively dragged (by touch) */
+        .dragging {
+            opacity: 0.7;
+            transform: scale(1.05);
+            z-index: 1000 !important; /* Ensure it's on top */
+            position: fixed !important; /* Use fixed positioning for viewport dragging */
+        }
+
+
+        .draggable-item img {
+            /* Keep subtle glow for items, ensures they stand out from background */
+            filter: drop-shadow(0 0 5px rgba(255, 215, 0, 0.4)); 
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            /* Disable pointer events on image to make drag logic simpler */
+            pointer-events: none;
+        }
+        .draggable-item.fade-in {
+            opacity: 1;
+            transform: scale(1);
+        }
+        /* Desktop hover (no effect on touch) */
+        @media (hover: hover) {
+            .draggable-item:hover {
+                transform: scale(1.05);
+                z-index: 100; 
+            }
+        }
+
+        /* Styles for the map container */
+        #map {
+            height: 250px; /* Smaller height for mobile */
+            width: 100%;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+         @media (min-width: 640px) {
+            #map {
+                height: 300px;
+            }
+         }
+
+        /* Center the final form/congratulations vertically */
+        .full-screen-center {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+        }
+        
+        /* Ensure absolute screens cover everything */
+        .absolute-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.7s ease-in-out; 
+            overflow: hidden; /* Hide overflow from animations */
+        }
+
+        .absolute-screen.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        /* Specific style for the take-now-container to position button UNDER the gift */
+        #take-now-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start; /* Start from the top */
+            padding-top: 60vh; /* Position it 60% down the viewport, below the gift */
+        }
+        @media (min-width: 640px) {
+             #take-now-container {
+                padding-top: 65vh;
+             }
+        }
+
+
+        /* Specific for game-screen, to allow random positioning */
+        #game-screen {
+            position: relative;
+            overflow: hidden; 
+            min-height: 100vh;
+        }
+        #item-shelf {
+            position: absolute; 
+            top: 0; 
+            left: 0;
+            width: 100%;
+            height: 100%; 
+            pointer-events: none; 
+            display: block; 
+        }
+        #item-shelf .draggable-item {
+             pointer-events: auto; 
+        }
+        
+        /* --- NEW CSS FOR CONFETTI --- */
+        @keyframes confetti-fall {
+            0% { transform: translateY(-100%) rotateZ(0deg); opacity: 1; }
+            100% { transform: translateY(100vh) rotateZ(720deg); opacity: 0; }
+        }
+        .confetti-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            z-index: 0;
+        }
+        .confetti {
+            position: absolute;
+            width: 10px;
+            height: 20px;
+            background-color: #FFD700;
+            opacity: 0;
+            animation: confetti-fall 5s linear infinite;
+            top: -20px; /* Start above screen */
+        }
+        .confetti:nth-child(2) { background-color: #E50000; animation-delay: 0.5s; left: 10%; }
+        .confetti:nth-child(3) { background-color: #FFFFFF; animation-delay: 1s; left: 20%; }
+        .confetti:nth-child(4) { background-color: #FFD700; animation-delay: 1.5s; left: 30%; }
+        .confetti:nth-child(5) { background-color: #E50000; animation-delay: 2s; left: 40%; }
+        .confetti:nth-child(6) { background-color: #FFFFFF; animation-delay: 2.5s; left: 50%; }
+        .confetti:nth-child(7) { background-color: #FFD700; animation-delay: 3s; left: 60%; }
+        .confetti:nth-child(8) { background-color: #E50000; animation-delay: 3.5s; left: 70%; }
+        .confetti:nth-child(9) { background-color: #FFFFFF; animation-delay: 4s; left: 80%; }
+        .confetti:nth-child(10) { background-color: #FFD700; animation-delay: 4.5s; left: 90%; }
+        /* Add more for density */
+        .confetti:nth-child(11) { background-color: #E50000; animation-delay: 0.2s; left: 15%; }
+        .confetti:nth-child(12) { background-color: #FFFFFF; animation-delay: 1.2s; left: 25%; }
+        .confetti:nth-child(13) { background-color: #FFD700; animation-delay: 2.2s; left: 35%; }
+        .confetti:nth-child(14) { background-color: #E50000; animation-delay: 3.2s; left: 45%; }
+        .confetti:nth-child(15) { background-color: #FFFFFF; animation-delay: 4.2s; left: 55%; }
+        .confetti:nth-child(16) { background-color: #FFD700; animation-delay: 0.7s; left: 65%; }
+        .confetti:nth-child(17) { background-color: #E50000; animation-delay: 1.7s; left: 75%; }
+        .confetti:nth-child(18) { background-color: #FFFFFF; animation-delay: 2.7s; left: 85%; }
+        .confetti:nth-child(19) { background-color: #FFD700; animation-delay: 3.7s; left: 95%; }
+        .confetti:nth-child(20) { background-color: #E50000; animation-delay: 4.7s; left: 5%; }
+        /* --- END OF CONFETTI CSS --- */
+
+        /* --- NEW CSS FOR SVG CHECKMARK --- */
+        .checkmark-svg {
+            width: 120px; /* 7.5rem */
+            height: 120px;
+            border-radius: 50%;
+            display: block;
+            stroke-width: 5;
+            stroke: #4BB543; /* Green success color */
+            stroke-miterlimit: 10;
+            margin: 0 auto 1rem auto; /* Centered, margin bottom */
+            box-shadow: inset 0px 0px 0px #4BB543;
+            /* Delay fill animation to start AFTER checkmark draws (1.2s) */
+            animation: fill-animation 0.4s ease-in-out 1.2s forwards, scale-animation 0.3s ease-in-out 0.9s both;
+        }
+        @media (min-width: 640px) {
+            .checkmark-svg {
+                width: 160px; /* 10rem / w-40 */
+                height: 160px; /* 10rem / h-40 */
+            }
+        }
+
+        .checkmark-svg .checkmark-circle {
+            stroke-dasharray: 166;
+            stroke-dashoffset: 166;
+            stroke-width: 5;
+            stroke-miterlimit: 10;
+            stroke: #4BB543;
+            fill: none;
+            animation: stroke-animation 0.6s cubic-bezier(0.65, 0, 0.45, 1) forwards;
+        }
+        .checkmark-svg .checkmark-check {
+            transform-origin: 50% 50%;
+            stroke-dasharray: 48;
+            stroke-dashoffset: 48;
+            stroke-width: 5; /* Explicitly set stroke-width */
+            stroke: #FFFFFF; /* Make checkmark WHITE */
+            fill: none; /* Ensure it's not filled */
+            /* Checkmark animation starts at 0.8s, ends at 1.1s */
+            animation: stroke-animation 0.3s cubic-bezier(0.65, 0, 0.45, 1) 0.8s forwards;
+        }
+
+        @keyframes stroke-animation {
+            100% {
+                stroke-dashoffset: 0;
+            }
+        }
+        @keyframes scale-animation {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+        @keyframes fill-animation {
+            100% {
+                box-shadow: inset 0px 0px 0px 80px #4BB543; /* Fill from inside */
+            }
+        }
+        /* --- END OF SVG CHECKMARK CSS --- */
+    </style>
+</head>
+<body class="bg-bf-dark min-h-screen overflow-hidden">
+
+    <!-- Main Application Container -->
+    <div id="app" class="relative min-h-screen full-screen-center">
+
+        <!-- 1. Timer Display (Fixed Top) -->
+        <div id="timer-container" class="fixed top-0 left-0 right-0 p-4 z-50 transition-opacity duration-1000 opacity-0">
+            <div class="timer-wrapper max-w-md mx-auto p-1 text-center">
+                <p class="font-extrabold tracking-widest uppercase flex items-baseline justify-center gap-2 sm:gap-3">
+                    TIME LEFT: <span id="timer-display" class="tabular-nums">01:30</span>
+                </p>
+            </div>
+        </div>
+
+        <!-- 2. Gift Box Target (Fixed Bottom) -->
+        <div id="gift-container" class="fixed bottom-10 left-1/2 transform -translate-x-1/2 transition-all duration-1000 z-30 flex items-center justify-center"
+             ondragover="handleDragOver(event)">
+            <!-- The gift-box div itself doesn't need listeners, the container handles dragOver -->
+            <div id="gift-box" class="rounded-xl flex flex-col items-center justify-center transition-transform duration-300">
+                <img src="https://i.ibb.co/KcVTz2tS/Chat-GPT-Image-4-2025-16-13-05-1.png" alt="Gift Box" class="w-full h-full object-contain p-2">
+                <!-- Bigger gift counter -->
+                <p id="gift-count" class="absolute bottom-1 sm:bottom-2 left-1/2 -translate-x-1/2 font-bold text-white bg-gray-900 bg-opacity-70 rounded-full">0 / 5</p>
+            </div>
+        </div>
+
+        <!-- 3. Start Screen -->
+        <div id="start-screen" class="absolute-screen active full-screen-center z-40 bg-bf-dark p-4">
+            <h1 class="text-5xl md:text-7xl font-extrabold text-white mb-8 sm:mb-6 uppercase tracking-wider text-shadow-lg">
+                Black Friday RUSH
+            </h1>
+            <p>
+                <!-- Text removed as requested -->
+            </p>
+            <button id="start-button" class="px-10 py-5 sm:px-14 sm:py-6 text-xl sm:text-2xl font-bold uppercase rounded-full bg-bf-accent text-white shadow-bf-glow hover:bg-red-700 transition duration-300 transform hover:scale-105 active:scale-95">
+                Start Challenge
+            </button>
+        </div>
+
+        <!-- 4. Game Screen (Hidden until start) -->
+        <div id="game-screen" class="absolute-screen full-screen-center p-4 sm:p-8">
+            <!-- Draggable Items Container -->
+            <div id="item-shelf" class="w-full h-full relative">
+                <!-- Items will be injected here by JS and absolutely positioned -->
+            </div>
+        </div>
+
+
+        <!-- 5. Transition Screen (Take Now Button) -->
+        <div id="take-now-container" class="absolute-screen z-40 bg-bf-dark">
+            <button id="take-now-button" class="px-8 py-4 sm:px-12 sm:py-5 text-xl sm:text-2xl font-bold uppercase rounded-full bg-yellow-400 text-gray-900 shadow-lg hover:bg-yellow-500 transition duration-300 transform hover:scale-105 active:scale-95">
+                TAKE ALL NOW
+            </button>
+        </div>
+
+        <!-- 6. Form Screen -->
+        <div id="form-screen" class="absolute-screen full-screen-center z-40 bg-bf-dark p-4">
+            <div class="w-full max-w-xl p-6 md:p-10 bg-gray-800 rounded-3xl shadow-bf-glow">
+                <h2 class="text-2xl sm:text-3xl font-bold text-white mb-6 text-center">
+                    Claim Your Prize!
+                </h2>
+                <form id="claim-form" class="space-y-4 sm:space-y-6">
+                    <div>
+                        <label for="user-name" class="block text-base sm:text-lg font-medium text-yellow-400 mb-2">Full Name</label>
+                        <input type="text" id="user-name" required placeholder="Your Name"
+                               class="w-full p-3 bg-gray-700 border border-gray-600 rounded-lg text-white focus:ring-yellow-400 focus:border-yellow-400 transition">
+                    </div>
+
+                    <div id="map-section">
+                        <label class="block text-base sm:text-lg font-medium text-yellow-400 mb-2">Select Delivery Address (Click on Map)</label>
+                        <div id="map" class="shadow-md"></div>
+                        <input type="hidden" id="latitude">
+                        <input type="hidden" id="longitude">
+                        <p id="address-status" class="mt-2 text-sm text-center text-red-400">Please click on the map to select your address.</p>
+                    </div>
+
+                    <button type="submit" id="submit-form" disabled
+                            class="w-full py-3 text-lg sm:text-xl font-bold uppercase rounded-lg bg-gray-600 text-gray-400 transition duration-300">
+                        Proceed to Checkout
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- 7. Complete Screen -->
+        <div id="complete-screen" class="absolute-screen full-screen-center z-50 bg-bf-dark p-4">
+            <!-- New CSS Confetti Container -->
+            <div class="confetti-container">
+                <!-- Create 20 confetti pieces -->
+                <div class="confetti"></div> <div class="confetti"></div>
+                <div class="confetti"></div> <div class="confetti"></div>
+                <div class="confetti"></div> <div class="confetti"></div>
+                <div class="confetti"></div> <div class="confetti"></div>
+                <div class="confetti"></div> <div class="confetti"></div>
+                <div class="confetti"></div> <div class="confetti"></div>
+                <div class="confetti"></div> <div class="confetti"></div>
+                <div class="confetti"></div> <div class="confetti"></div>
+                <div class="confetti"></div> <div class="confetti"></div>
+                <div class="confetti"></div> <div class="confetti"></div>
+            </div>
+
+            <!-- Removed shadow-bf-glow class from the div below -->
+            <div class="relative z-10 p-6 sm:p-8 bg-bf-dark bg-opacity-80 rounded-2xl">
+                <!-- REWORKED Checkmark: Inline SVG -->
+                <svg class="checkmark-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 52">
+                    <circle class="checkmark-circle" cx="26" cy="26" r="25" fill="none"/>
+                    <path class="checkmark-check" fill="none" d="M14.1 27.2l7.1 7.2 16.7-16.8"/>
+                </svg>
+                <!-- End of SVG Checkmark -->
+                <h2 class="text-4xl sm:text-6xl md:text-8xl font-extrabold text-yellow-400 uppercase tracking-wide">
+                    SUCCESS!
+                </h2>
+                <p class="text-lg sm:text-xl text-white mt-6">
+                    Your Black Friday gift is on its way!
+                </p>
+                <p class="text-sm text-gray-400 mt-8">
+                    Coordinates: <span id="final-coords"></span>
+                </p>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // Global State & Configuration
+        const INITIAL_TIME = 90; // 1m 30s in seconds
+        let timeLeft = INITIAL_TIME;
+        let timerInterval;
+        let itemsDropped = 0;
+        let map;
+        let mapMarker;
+        let selectedCoords = null;
+        let giftCount = 5;
+        
+        // Global Variables for fixed UI element heights
+        let TIMER_HEIGHT = 0;
+        let GIFT_BOX_HEIGHT = 0;
+        
+        // --- Touch Drag State ---
+        let activeDragItem = null;
+        let isDragging = false;
+        let startX, startY, offsetX, offsetY;
+        let originalItemLeft, originalItemTop;
+        let isOverGiftBox = false;
+        // --- End Touch Drag State ---
+
+        const ELEMENTS = {
+            app: document.getElementById('app'),
+            startScreen: document.getElementById('start-screen'),
+            startButton: document.getElementById('start-button'),
+            timerContainer: document.getElementById('timer-container'),
+            timerDisplay: document.getElementById('timer-display'),
+            giftContainer: document.getElementById('gift-container'),
+            giftBox: document.getElementById('gift-box'),
+            giftCountDisplay: document.getElementById('gift-count'),
+            gameScreen: document.getElementById('game-screen'),
+            itemShelf: document.getElementById('item-shelf'),
+            takeNowContainer: document.getElementById('take-now-container'),
+            takeNowButton: document.getElementById('take-now-button'),
+            formScreen: document.getElementById('form-screen'),
+            claimForm: document.getElementById('claim-form'),
+            submitFormButton: document.getElementById('submit-form'),
+            addressStatus: document.getElementById('address-status'),
+            completeScreen: document.getElementById('complete-screen'),
+            finalCoords: document.getElementById('final-coords')
+        };
+
+        const PRODUCT_PLACEHOLDERS = [
+            { id: 1, alt: "iPhone Air Sky Blue", src: "https://cdn0.it4profit.com/s3size/el:t/rt:fill/w:512/plain/s3://cms/product/da/d5/dad5ba5bcce04d50f963570caa794cec/250915140019411801.webp" },
+            { id: 2, alt: "iPhone 17 Pro Max Orange", src: "https://cdn0.it4profit.com/s3size/el:t/rt:fill/w:512/plain/s3://cms/product/2d/22/2d22e5e521d6491cf0dd8c0c8a47f2eb/250915140013863146.webp" },
+            { id: 3, alt: "iPhone 16 Plus Teal", src: "https://cdn0.it4profit.com/s3size/el:t/rt:fill/w:512/plain/s3://cms/product/1f/79/1f792112fae1a356bfa49ed9b464803f/250331120209977245.webp" },
+            { id: 4, alt: "iPhone 16 Pink", src: "https://cdn0.it4profit.com/s3size/el:t/rt:fill/w:512/plain/s3://cms/product/a0/98/a0984fe41fc335f8195bc46eb02762e1/250331120132866795.webp" },
+            { id: 5, alt: "iPhone 13 Starlight", src: "https://cdn0.it4profit.com/s3size/el:t/rt:fill/w:512/plain/s3://cms/product/96/f4/96f49d540d0b06575e036c0483331288/250331140119553839.webp" }
+        ];
+
+        // --- Utility Functions ---
+
+        /**
+         * Calculates and stores the height of fixed elements to avoid race conditions.
+         * Runs on load and resize.
+         */
+        function initializeGameDimensions() {
+            const timerRect = ELEMENTS.timerContainer ? ELEMENTS.timerContainer.getBoundingClientRect() : null;
+            const giftRect = ELEMENTS.giftContainer ? ELEMENTS.giftContainer.getBoundingClientRect() : null;
+
+            if (timerRect && giftRect) {
+                TIMER_HEIGHT = timerRect.bottom; 
+                GIFT_BOX_HEIGHT = window.innerHeight - giftRect.top; 
+            } else {
+                if (ELEMENTS.gameScreen && ELEMENTS.gameScreen.classList.contains('active')) {
+                    console.error("Could not find timer or gift container to initialize dimensions.");
+                }
+            }
+        }
+
+        /**
+         * Simple function to manage view transitions.
+         * @param {string} showScreenId - ID of the screen to show (e.g., 'start', 'playing', 'form', 'complete')
+         */
+        function switchScreen(showScreenId) {
+            const screens = {
+                start: ELEMENTS.startScreen,
+                playing: ELEMENTS.gameScreen,
+                win_transition: ELEMENTS.takeNowContainer,
+                form: ELEMENTS.formScreen,
+                complete: ELEMENTS.completeScreen
+            };
+
+            Object.values(screens).forEach(screen => {
+                if (screen) {
+                    screen.classList.remove('active');
+                    screen.classList.add('opacity-0', 'pointer-events-none');
+                }
+            });
+
+            const targetScreen = screens[showScreenId];
+            if (targetScreen) {
+                targetScreen.classList.add('active');
+                targetScreen.classList.remove('opacity-0', 'pointer-events-none');
+            }
+        }
+
+
+        // --- Timer Logic ---
+
+        function updateTimerDisplay() {
+            if (!ELEMENTS.timerDisplay) return;
+            const minutes = String(Math.floor(timeLeft / 60)).padStart(2, '0');
+            const seconds = String(timeLeft % 60).padStart(2, '0');
+            ELEMENTS.timerDisplay.textContent = `${minutes}:${seconds}`;
+
+            if (timeLeft <= 10 && ELEMENTS.timerContainer) {
+                ELEMENTS.timerContainer.classList.add('animate-pulse');
+            }
+        }
+
+        function startTimer() {
+            if (ELEMENTS.timerContainer) {
+                ELEMENTS.timerContainer.classList.remove('opacity-0');
+            }
+            timeLeft = INITIAL_TIME;
+            updateTimerDisplay();
+
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                updateTimerDisplay();
+
+                if (timeLeft <= 0) {
+                    clearInterval(timerInterval);
+                    handleGameLost();
+                }
+            }, 1000);
+        }
+
+        function stopTimer(fade = false) {
+            clearInterval(timerInterval);
+            if (fade && ELEMENTS.timerContainer) {
+                ELEMENTS.timerContainer.classList.add('opacity-0');
+            }
+            if (ELEMENTS.timerContainer) {
+                ELEMENTS.timerContainer.classList.remove('animate-pulse');
+            }
+        }
+
+        // --- Game Flow Handlers ---
+
+        function handleStartGame() {
+            if (!ELEMENTS.startScreen) {
+                console.error("Start screen not found!");
+                return;
+            }
+            
+            ELEMENTS.startScreen.classList.remove('active');
+            ELEMENTS.startScreen.classList.add('opacity-0');
+
+            setTimeout(() => {
+                if (ELEMENTS.startScreen) {
+                    ELEMENTS.startScreen.classList.add('hidden'); // Truly hide
+                }
+                switchScreen('playing');
+                startTimer();
+                
+                // Initialize dimensions first
+                initializeGameDimensions();
+                // Then create items
+                createDraggableItems();
+
+            }, 700); 
+        }
+
+        function handleGameLost() {
+            stopTimer(true);
+            alertMessage("Time's Up!", "Unfortunately, the timer ran out. Better luck next time!", 'bg-bf-accent');
+            setTimeout(() => location.reload(), 3000);
+        }
+
+        function handleGameWin() {
+            stopTimer(true); 
+            
+            if (ELEMENTS.giftBox) {
+                ELEMENTS.giftBox.style.animation = 'none';
+            }
+
+            if (ELEMENTS.giftContainer) {
+                ELEMENTS.giftContainer.style.position = 'absolute';
+                ELEMENTS.giftContainer.style.bottom = 'initial';
+                ELEMENTS.giftContainer.style.top = '40%'; // Move it UP
+                ELEMENTS.giftContainer.style.left = '50%';
+                ELEMENTS.giftContainer.style.transform = 'translate(-50%, -50%)';
+                ELEMENTS.giftContainer.style.zIndex = '50';
+                
+                // Responsive final gift size
+                const finalGiftSize = window.innerWidth < 640 ? '220px' : '300px';
+                ELEMENTS.giftContainer.style.width = finalGiftSize;
+                ELEMENTS.giftContainer.style.height = finalGiftSize;
+            }
+
+            if (ELEMENTS.gameScreen) {
+                ELEMENTS.gameScreen.classList.remove('active');
+                ELEMENTS.gameScreen.classList.add('opacity-0');
+            }
+
+            setTimeout(() => {
+                switchScreen('win_transition'); 
+            }, 1000); 
+        }
+
+        function handleTakeNow() {
+            if (ELEMENTS.takeNowContainer) {
+                ELEMENTS.takeNowContainer.classList.remove('active');
+                ELEMENTS.takeNowContainer.classList.add('opacity-0');
+            }
+            if (ELEMENTS.giftContainer) {
+                ELEMENTS.giftContainer.classList.add('opacity-0');
+            }
+
+            setTimeout(() => {
+                if (ELEMENTS.takeNowContainer) {
+                    ELEMENTS.takeNowContainer.classList.add('hidden');
+                }
+                if (ELEMENTS.giftContainer) {
+                    ELEMENTS.giftContainer.classList.add('hidden');
+                }
+                switchScreen('form');
+                initializeMap();
+            }, 700); 
+        }
+
+        // --- Reusable Drop Logic ---
+        /**
+         * Processes the drop of an item, whether from mouse or touch.
+         * @param {HTMLElement} draggedElement - The item element being dropped.
+         */
+        function processItemDrop(draggedElement) {
+            if (draggedElement && !draggedElement.classList.contains('dropped')) {
+                itemsDropped++;
+                if (ELEMENTS.giftCountDisplay) {
+                    ELEMENTS.giftCountDisplay.textContent = `${itemsDropped} / ${giftCount}`;
+                }
+
+                // Animate item removal
+                draggedElement.style.transition = 'all 0.3s ease-in-out, opacity 0.3s';
+                draggedElement.style.transform = 'scale(0)'; 
+                draggedElement.style.opacity = '0';
+                draggedElement.classList.add('dropped'); // Mark as dropped to prevent re-dragging
+
+                setTimeout(() => {
+                    draggedElement.remove();
+                }, 300); 
+
+                // Gift box feedback
+                if (ELEMENTS.giftBox) {
+                    ELEMENTS.giftBox.classList.add('animate-bounce');
+                    setTimeout(() => ELEMENTS.giftBox.classList.remove('animate-bounce'), 500);
+                }
+
+                if (itemsDropped === giftCount) {
+                    handleGameWin();
+                }
+            }
+        }
+
+
+        // --- Drag and Drop Logic (Mouse) ---
+
+        function createDraggableItems() {
+            if (!ELEMENTS.itemShelf) {
+                console.error("Item shelf not found, cannot create items.");
+                return;
+            }
+            
+            ELEMENTS.itemShelf.innerHTML = ''; 
+            
+            const itemShelf = ELEMENTS.itemShelf;
+            // Responsive item size check
+            const itemSize = window.innerWidth < 640 ? 112 : 144; // w-28 or w-36
+            const PADDING = 10; // Reduced padding to allow items closer
+
+            // Use the globally set heights
+            const startY = TIMER_HEIGHT + PADDING; 
+            const endY = window.innerHeight - GIFT_BOX_HEIGHT - PADDING; 
+            
+            const shelfWidth = window.innerWidth;
+            const shelfHeight = endY - startY; 
+            
+            // Set the item shelf to be exactly the playable area
+            itemShelf.style.height = `${shelfHeight}px`;
+            itemShelf.style.top = `${startY}px`;
+            
+            // Item positions are relative to the shelf, so Y goes from 0 to shelfHeight
+            const maxRandomX = shelfWidth - PADDING - itemSize; 
+            const minRandomX = PADDING; 
+            const maxRandomY = shelfHeight - PADDING - itemSize; // Max Y *within* the shelf
+            const minRandomY = PADDING; // Min Y *within* the shelf
+            
+            if (maxRandomX <= minRandomX || shelfHeight <= itemSize) {
+                console.error("Game area too small for items!");
+                const fallbackItem = document.createElement('div');
+                fallbackItem.className = 'absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-white p-4 text-center';
+                fallbackItem.textContent = "Area too small, try rotating or enlarging your screen!";
+                itemShelf.appendChild(fallbackItem);
+                return;
+            }
+
+            PRODUCT_PLACEHOLDERS.forEach((product) => {
+                const item = document.createElement('div');
+                item.className = `draggable-item flex items-center justify-center transition duration-300`;
+                item.draggable = true; // For desktop
+                item.id = `item-${product.id}`;
+                item.setAttribute('data-item-id', product.id);
+                
+                // --- MOUSE Events ---
+                item.addEventListener('dragstart', handleDragStart);
+
+                // --- TOUCH Events ---
+                item.addEventListener('touchstart', handleTouchStart, { passive: false });
+                item.addEventListener('touchmove', handleTouchMove, { passive: false });
+                item.addEventListener('touchend', handleTouchEnd);
+                item.addEventListener('touchcancel', handleTouchEnd); // Treat cancel like end
+
+
+                const img = document.createElement('img');
+                img.src = product.src; 
+                img.alt = product.alt; 
+                img.onerror = () => { 
+                    img.src = 'https://placehold.co/120x120/E50000/fff?text=Error'; 
+                    img.alt = 'Image Load Error';
+                };
+
+                item.appendChild(img);
+                itemShelf.appendChild(item); 
+
+                const randomX = Math.random() * (maxRandomX - minRandomX) + minRandomX;
+                const randomY = Math.random() * (maxRandomY - minRandomY) + minRandomY;
+
+                item.style.left = `${randomX}px`;
+                item.style.top = `${randomY}px`;
+                
+                item.style.zIndex = Math.floor(Math.random() * 10) + 1;
+
+                const randomDelay = Math.random() * 1500 + 500; // 0.5s to 2.0s
+                setTimeout(() => {
+                    item.classList.add('fade-in');
+                }, randomDelay);
+            });
+        }
+
+        function handleDragStart(e) {
+            // Check if it's already dropped
+            if (e.target.classList.contains('dropped')) {
+                e.preventDefault();
+                return;
+            }
+            e.dataTransfer.setData('text/plain', e.target.closest('.draggable-item').id);
+            e.target.closest('.draggable-item').classList.add('opacity-50');
+        }
+
+        function handleDragOver(e) {
+            e.preventDefault(); 
+            if (ELEMENTS.giftBox) {
+                ELEMENTS.giftBox.classList.add('scale-105');
+            }
+        }
+
+        function handleDragLeave(e) {
+            if (ELEMENTS.giftBox) {
+                // Check if the related target (where the mouse is going) is *outside* the gift container
+                if (e.relatedTarget && !ELEMENTS.giftContainer.contains(e.relatedTarget)) {
+                    ELEMENTS.giftBox.classList.remove('scale-105');
+                } else if (!e.relatedTarget) { // Mouse left the window
+                    ELEMENTS.giftBox.classList.remove('scale-105');
+                }
+            }
+        }
+
+
+        function handleDrop(e) {
+            e.preventDefault();
+            if (ELEMENTS.giftBox) {
+                ELEMENTS.giftBox.classList.remove('scale-105');
+            }
+
+            const data = e.dataTransfer.getData('text/plain');
+            const draggedElement = document.getElementById(data);
+            
+            // Use the reusable drop logic
+            processItemDrop(draggedElement);
+        }
+
+        // --- Touch Drag and Drop Logic ---
+        
+        function handleTouchStart(e) {
+            const item = e.target.closest('.draggable-item');
+            if (!item || item.classList.contains('dropped')) return;
+            
+            e.preventDefault(); // Prevent screen scrolling
+            
+            activeDragItem = item;
+            isDragging = true;
+            
+            // Store original position from its parent shelf
+            originalItemLeft = activeDragItem.style.left;
+            originalItemTop = activeDragItem.style.top;
+            
+            const touch = e.touches[0];
+            const itemRect = activeDragItem.getBoundingClientRect();
+            
+            // Calculate offset from touch point to top-left of element
+            offsetX = touch.clientX - itemRect.left;
+            offsetY = touch.clientY - itemRect.top;
+            
+            // Switch to fixed positioning for viewport dragging
+            activeDragItem.classList.add('dragging');
+            activeDragItem.style.left = `${itemRect.left}px`;
+            activeDragItem.style.top = `${itemRect.top}px`;
+        }
+        
+        function handleTouchMove(e) {
+            if (!isDragging || !activeDragItem) return;
+            
+            e.preventDefault(); // Prevent screen scrolling
+            
+            const touch = e.touches[0];
+            const newX = touch.clientX - offsetX;
+            const newY = touch.clientY - offsetY;
+            
+            // Move the item
+            activeDragItem.style.left = `${newX}px`;
+            activeDragItem.style.top = `${newY}px`;
+            
+            // Check for collision with gift box
+            const giftRect = ELEMENTS.giftContainer.getBoundingClientRect();
+            
+            // Check if center of item is over the gift box
+            const itemRect = activeDragItem.getBoundingClientRect();
+            const itemCenterX = itemRect.left + itemRect.width / 2;
+            const itemCenterY = itemRect.top + itemRect.height / 2;
+            
+            if (
+                itemCenterX > giftRect.left &&
+                itemCenterX < giftRect.right &&
+                itemCenterY > giftRect.top &&
+                itemCenterY < giftRect.bottom
+            ) {
+                isOverGiftBox = true;
+                ELEMENTS.giftBox.classList.add('scale-105');
+            } else {
+                isOverGiftBox = false;
+                ELEMENTS.giftBox.classList.remove('scale-105');
+            }
+        }
+
+        function handleTouchEnd(e) {
+            if (!isDragging || !activeDragItem) return;
+            
+            isDragging = false;
+            ELEMENTS.giftBox.classList.remove('scale-105');
+
+            if (isOverGiftBox) {
+                // Successful drop
+                processItemDrop(activeDragItem);
+            } else {
+                // Failed drop, snap back
+                activeDragItem.classList.remove('dragging');
+                // Restore original position relative to the shelf
+                activeDragItem.style.position = 'absolute'; 
+                activeDragItem.style.left = originalItemLeft;
+                activeDragItem.style.top = originalItemTop;
+            }
+            
+            activeDragItem = null;
+            isOverGiftBox = false;
+        }
+
+
+        // --- Map and Form Logic ---
+
+        function initializeMap() {
+            if (map) map.remove(); 
+
+            const mapEl = document.getElementById('map');
+            if (!mapEl) {
+                console.error("Map element not found!");
+                return;
+            }
+
+            map = L.map('map', {
+                center: [20, 0],
+                zoom: 2,
+                minZoom: 2,
+                maxZoom: 18,
+                worldCopyJump: true,
+                zoomControl: false 
+            });
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            }).addTo(map);
+
+            map.on('click', onMapClick);
+            // Use timeout to ensure map renders correctly in a newly shown div
+            setTimeout(() => map.invalidateSize(), 100); 
+
+            if (ELEMENTS.submitFormButton) {
+                ELEMENTS.submitFormButton.disabled = true;
+                ELEMENTS.submitFormButton.classList.replace('bg-bf-accent', 'bg-gray-600');
+                ELEMENTS.submitFormButton.classList.replace('text-white', 'text-gray-400');
+                ELEMENTS.submitFormButton.classList.add('cursor-not-allowed');
+            }
+        }
+
+        function onMapClick(e) {
+            const { lat, lng } = e.latlng;
+            selectedCoords = { lat: lat, lng: lng };
+
+            if (mapMarker) {
+                map.removeLayer(mapMarker);
+            }
+
+            mapMarker = L.marker([lat, lng]).addTo(map);
+
+            if (ELEMENTS.addressStatus) {
+                ELEMENTS.addressStatus.textContent = `Address Selected: Lat ${lat.toFixed(4)}, Lng ${lng.toFixed(4)}`;
+                ELEMENTS.addressStatus.classList.remove('text-red-400');
+                ELEMENTS.addressStatus.classList.add('text-green-400');
+            }
+
+            if (ELEMENTS.submitFormButton) {
+                ELEMENTS.submitFormButton.disabled = false;
+                ELEMENTS.submitFormButton.classList.replace('bg-gray-600', 'bg-bf-accent');
+                ELEMENTS.submitFormButton.classList.replace('text-gray-400', 'text-white');
+                ELEMENTS.submitFormButton.classList.remove('cursor-not-allowed');
+                ELEMENTS.submitFormButton.classList.add('hover:bg-red-700', 'active:scale-95');
+            }
+        }
+
+        if (ELEMENTS.claimForm) {
+            ELEMENTS.claimForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                const userNameInput = document.getElementById('user-name');
+                const userName = userNameInput ? userNameInput.value.trim() : null;
+
+                if (userName && selectedCoords) {
+                    handleFinalize(userName, selectedCoords);
+                } else {
+                    alertMessage("Missing Info", "Please enter your name and select an address on the map.", 'bg-bf-accent');
+                }
+            });
+        }
+
+        // --- Finalization and Animations ---
+
+        function handleFinalize(name, coords) {
+            if (ELEMENTS.formScreen) {
+                ELEMENTS.formScreen.classList.remove('active');
+                ELEMENTS.formScreen.classList.add('opacity-0');
+            }
+
+            setTimeout(() => {
+                switchScreen('complete');
+                if (ELEMENTS.finalCoords) {
+                    ELEMENTS.finalCoords.textContent = `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}`;
+                }
+            }, 700); 
+        }
+
+        // --- Custom Alert/Message Box (replacing alert()) ---
+        function alertMessage(title, message, bgColor) {
+            const existingModal = document.getElementById('custom-modal');
+            if (existingModal) existingModal.remove();
+
+            const modal = document.createElement('div');
+            modal.id = 'custom-modal';
+            modal.className = 'fixed inset-0 z-[100] flex items-center justify-center bg-black bg-opacity-70 backdrop-blur-sm transition-opacity duration-300 p-4';
+            modal.innerHTML = `
+                <div class="p-8 max-w-sm w-full ${bgColor} rounded-xl shadow-2xl text-white transform transition-transform duration-300 scale-100">
+                    <h3 class="text-2xl font-bold mb-4">${title}</h3>
+                    <p class="mb-6">${message}</p>
+                    <button class="w-full py-2 bg-gray-900 rounded-lg font-semibold hover:bg-gray-700 transition" onclick="document.getElementById('custom-modal').remove()">
+                        Got It
+                    </button>
+                </div>
+            `;
+            document.body.appendChild(modal);
+        }
+
+        // --- Event Listeners ---
+        window.onload = function() {
+            // Get dimensions as soon as possible
+            initializeGameDimensions();
+            
+            if (ELEMENTS.startButton) {
+                ELEMENTS.startButton.addEventListener('click', handleStartGame);
+            } else {
+                console.error("Start button not found!");
+            }
+            
+            if (ELEMENTS.takeNowButton) {
+                ELEMENTS.takeNowButton.addEventListener('click', handleTakeNow);
+            }
+            
+            // The gift-container handles mouse dragOver
+            if (ELEMENTS.giftContainer) {
+                ELEMENTS.giftContainer.addEventListener('dragover', handleDragOver);
+                ELEMENTS.giftContainer.addEventListener('dragleave', handleDragLeave);
+                ELEMENTS.giftContainer.addEventListener('drop', handleDrop);
+            }
+            
+            // Re-calculate on resize
+            window.addEventListener('resize', initializeGameDimensions);
+        }
+    </script>
+</body>
+</html>
